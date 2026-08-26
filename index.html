@@ -9,7 +9,7 @@
 <body>
     <div class="container">
         <div class="header">
-            <h1>2048 <span class="version">v1.1</span></h1>
+            <h1>2048 <span class="version">v1.3</span></h1>
             <div class="scores">
                 <div class="score-box">
                     <span>分数</span>
@@ -22,7 +22,7 @@
             </div>
         </div>
         <div class="controls">
-            <button id="new-game">新游戏</button>
+            <button id="new-game" type="button">新游戏</button>
         </div>
         <div class="game-container">
             <div class="grid" id="grid">
@@ -30,11 +30,15 @@
             </div>
             <div class="overlay" id="overlay">
                 <div class="message" id="message"></div>
-                <button id="try-again">再来一次</button>
+                <div class="overlay-actions">
+                    <button id="keep-going" type="button" hidden>继续游戏</button>
+                    <button id="try-again" type="button">再来一次</button>
+                </div>
             </div>
         </div>
-        <p class="instructions">使用方向键 或 滑动来移动方块</p>
+        <p class="instructions">使用方向键 / WASD 或滑动来移动方块。合成 2048 后可选择继续。</p>
     </div>
+    <script src="game-logic.js"></script>
     <script src="main.js"></script>
 </body>
 </html>
