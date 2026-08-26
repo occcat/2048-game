@@ -2,10 +2,12 @@
   "name": "2048-game",
   "version": "1.0.0",
   "private": true,
-  "scripts": {
+    "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test": "node tests/rules.test.js",
+    "test:browser": "node tests/browser-verify.js"
   },
   "devDependencies": {
     "vite": "^5.0.0"

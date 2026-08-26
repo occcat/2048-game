@@ -1,105 +1,115 @@
 class Game2048 {
     constructor() {
-        this.grid = [];
-        this.score = 0;
-        this.bestScore = parseInt(localStorage.getItem('best2048')) || 0;
         this.size = 4;
+        this.grid = GameLogic.emptyGrid(this.size);
+        this.score = 0;
+        this.bestScore = this.readBestScore();
+        this.won = false;
+        this.keepPlaying = false;
+        this.over = false;
+        this.isProcessing = false;
+        this.gameId = 0;
+        this.newTiles = [];
+        this.mergedCells = [];
+
         this.overlay = document.getElementById('overlay');
         this.message = document.getElementById('message');
         this.scoreEl = document.getElementById('score');
         this.bestScoreEl = document.getElementById('best-score');
-        this.isProcessing = false;
-        
+        this.keepGoingBtn = document.getElementById('keep-going');
+        this.tryAgainBtn = document.getElementById('try-again');
+        this.newGameBtn = document.getElementById('new-game');
+
         this.init();
         this.bindEvents();
     }
 
+    readBestScore() {
+        try {
+            const raw = localStorage.getItem('best2048');
+            const value = parseInt(raw, 10);
+            return Number.isFinite(value) ? value : 0;
+        } catch (err) {
+            return 0;
+        }
+    }
+
+    writeBestScore(value) {
+        try {
+            localStorage.setItem('best2048', String(value));
+        } catch (err) {
+            // 隐私模式等无法写入时忽略
+        }
+    }
+
     init() {
-        this.grid = Array(this.size).fill().map(() => Array(this.size).fill(0));
+        this.grid = GameLogic.emptyGrid(this.size);
         this.score = 0;
+        this.won = false;
+        this.keepPlaying = false;
+        this.over = false;
+        this.isProcessing = false;
+        this.gameId += 1;
+        this.newTiles = [];
+        this.mergedCells = [];
+
         this.updateScore();
         this.bestScoreEl.textContent = this.bestScore;
         this.hideOverlay();
-        this.isProcessing = false;
-        this.hasWon = false;
-        this.newTileInfo = null;
-        
+
         const gridEl = document.getElementById('grid');
         gridEl.innerHTML = '';
-        
+
         for (let i = 0; i < this.size * this.size; i++) {
             const cell = document.createElement('div');
             cell.className = 'cell';
             cell.id = `cell-${i}`;
             gridEl.appendChild(cell);
         }
-        
-        this.addRandomTile();
-        this.addRandomTile();
+
+        const first = GameLogic.addRandomTile(this.grid);
+        this.grid = first.grid;
+        const second = GameLogic.addRandomTile(this.grid);
+        this.grid = second.grid;
+        this.newTiles = [first.newTile, second.newTile].filter(Boolean);
+
         this.render();
-        this.hasWon = false;
     }
 
-    addRandomTile() {
-        const emptyCells = [];
-        for (let r = 0; r < this.size; r++) {
-            for (let c = 0; c < this.size; c++) {
-                if (this.grid[r][c] === 0) {
-                    emptyCells.push({ r, c });
-                }
-            }
-        }
-        
-        if (emptyCells.length > 0) {
-            const { r, c } = emptyCells[Math.floor(Math.random() * emptyCells.length)];
-            this.grid[r][c] = Math.random() < 0.9 ? 2 : 4;
-            // 返回新方块信息用于渲染动画
-            return { r, c, value: this.grid[r][c], isNew: true };
-        }
-        return null;
+    isTerminated() {
+        return GameLogic.isTerminated({
+            won: this.won,
+            keepPlaying: this.keepPlaying,
+            over: this.over
+        });
     }
 
     render() {
-        // 清除所有单元格
         for (let i = 0; i < this.size * this.size; i++) {
             const cell = document.getElementById(`cell-${i}`);
-            if (cell) {
-                cell.innerHTML = '';
-            }
+            if (cell) cell.innerHTML = '';
         }
-        
-        // 渲染所有方块
+
         for (let r = 0; r < this.size; r++) {
             for (let c = 0; c < this.size; c++) {
                 const value = this.grid[r][c];
-                if (value > 0) {
-                    const cellIndex = r * this.size + c;
-                    const cell = document.getElementById(`cell-${cellIndex}`);
-                    if (cell) {
-                        const tile = document.createElement('div');
-                        const isNewTile = this.newTileInfo && 
-                            this.newTileInfo.r === r && 
-                            this.newTileInfo.c === c;
-                        tile.className = `tile tile-${value > 2048 ? 'super' : value}${isNewTile ? ' new' : ''}`;
-                        tile.textContent = value;
-                        cell.appendChild(tile);
-                    }
-                }
-            }
-        }
-        // 清除新方块标记，只在下一帧保留动画
-        this.newTileInfo = null;
-    }
+                if (value <= 0) continue;
 
-    checkWin() {
-        for (let r = 0; r < this.size; r++) {
-            for (let c = 0; c < this.size; c++) {
-                if (this.grid[r][c] === 2048) {
-                    return true;
-                }
+                const cell = document.getElementById(`cell-${r * this.size + c}`);
+                if (!cell) continue;
+
+                const tile = document.createElement('div');
+                const isNew = this.newTiles.some((tileInfo) => tileInfo.r === r && tileInfo.c === c);
+                const isMerged = this.mergedCells.some((tileInfo) => tileInfo.r === r && tileInfo.c === c);
+                const valueClass = value > 2048 ? 'super' : String(value);
+                tile.className = `tile tile-${valueClass}${isNew ? ' new' : ''}${isMerged ? ' merged' : ''}`;
+                tile.textContent = value;
+                cell.appendChild(tile);
             }
         }
-        return false;
+
+        this.newTiles = [];
+        this.mergedCells = [];
     }
 
     updateScore() {
@@ -107,231 +117,127 @@ class Game2048 {
         if (this.score > this.bestScore) {
             this.bestScore = this.score;
             this.bestScoreEl.textContent = this.bestScore;
-            localStorage.setItem('best2048', this.bestScore);
+            this.writeBestScore(this.bestScore);
         }
     }
 
     hideOverlay() {
         this.overlay.classList.remove('show');
+        this.keepGoingBtn.hidden = true;
     }
 
-    showOverlay(message) {
+    showOverlay(message, canContinue) {
         this.message.textContent = message;
+        this.keepGoingBtn.hidden = !canContinue;
         this.overlay.classList.add('show');
     }
 
-    // 修复的滑动逻辑 - 不再使用旋转+反转，而是直接处理每一行/列
+    continuePlaying() {
+        this.keepPlaying = true;
+        this.hideOverlay();
+    }
+
     slide(direction) {
-        if (this.isProcessing) return;
+        if (this.isProcessing || this.isTerminated()) return;
         this.isProcessing = true;
-        
-        let moved = false;
-        const previousGrid = this.grid.map(row => [...row]);
-        
-        // 根据方向处理
-        if (direction === 'left') {
-            for (let r = 0; r < this.size; r++) {
-                const line = this.grid[r].slice();
-                const newLine = this.processLine(line);
-                for (let c = 0; c < this.size; c++) {
-                    this.grid[r][c] = newLine[c];
-                }
-            }
-        } else if (direction === 'right') {
-            for (let r = 0; r < this.size; r++) {
-                const line = this.grid[r].slice().reverse();
-                const newLine = this.processLine(line);
-                newLine.reverse();
-                for (let c = 0; c < this.size; c++) {
-                    this.grid[r][c] = newLine[c];
-                }
-            }
-        } else if (direction === 'up') {
-            for (let c = 0; c < this.size; c++) {
-                const line = [];
-                for (let r = 0; r < this.size; r++) {
-                    line.push(this.grid[r][c]);
-                }
-                const newLine = this.processLine(line);
-                for (let r = 0; r < this.size; r++) {
-                    this.grid[r][c] = newLine[r];
-                }
-            }
-        } else if (direction === 'down') {
-            for (let c = 0; c < this.size; c++) {
-                const line = [];
-                for (let r = 0; r < this.size; r++) {
-                    line.push(this.grid[r][c]);
-                }
-                line.reverse();
-                const newLine = this.processLine(line);
-                newLine.reverse();
-                for (let r = 0; r < this.size; r++) {
-                    this.grid[r][c] = newLine[r];
-                }
-            }
-        }
-        
-        // 检查是否有移动
-        for (let r = 0; r < this.size; r++) {
-            for (let c = 0; c < this.size; c++) {
-                if (this.grid[r][c] !== previousGrid[r][c]) {
-                    moved = true;
-                    break;
-                }
-            }
-        }
-        
-        if (moved) {
+
+        const result = GameLogic.slideGrid(this.grid, direction);
+
+        if (result.moved) {
+            this.grid = result.grid;
+            this.score += result.scoreDelta;
+            this.mergedCells = result.mergedCells;
             this.updateScore();
-            const newTile = this.addRandomTile();
-            if (newTile) {
-                this.newTileInfo = newTile;
-            }
+
+            const spawned = GameLogic.addRandomTile(this.grid);
+            this.grid = spawned.grid;
+            this.newTiles = spawned.newTile ? [spawned.newTile] : [];
             this.render();
-            
-            if (this.checkWin() && !this.hasWon) {
-                this.hasWon = true;
+
+            const justWon = GameLogic.has2048(this.grid) && !this.won;
+            if (justWon) {
+                this.won = true;
+            }
+            this.over = GameLogic.isGameOver(this.grid);
+
+            if (justWon) {
+                const gameId = this.gameId;
                 setTimeout(() => {
-                    this.showOverlay('你赢了! 🎉');
+                    if (this.gameId !== gameId || !this.won || this.keepPlaying) return;
+                    this.showOverlay('你赢了! 🎉', !this.over);
                 }, 300);
-            } else if (this.isGameOver()) {
-                this.showOverlay('游戏结束!');
+            } else if (this.over) {
+                this.showOverlay('游戏结束!', false);
             }
         }
-        
+
         setTimeout(() => {
             this.isProcessing = false;
         }, 150);
     }
-    
-    // 处理单行/列的滑动和合并
-    processLine(line) {
-        // Step 1: 移除零
-        let result = line.filter(x => x !== 0);
-        
-        // Step 2: 合并相邻相同数字（每个数字只能合并一次）
-        for (let i = 0; i < result.length - 1; i++) {
-            if (result[i] === result[i + 1] && result[i] !== 0) {
-                result[i] *= 2;
-                this.score += result[i];
-                result[i + 1] = 0;
-                i++; // 跳过下一个，因为它已经被合并了
-            }
-        }
-        
-        // Step 3: 再次移除零
-        result = result.filter(x => x !== 0);
-        
-        // Step 4: 补零
-        while (result.length < line.length) {
-            result.push(0);
-        }
-        
-        return result;
-    }
-
-    isGameOver() {
-        // 检查是否有空格
-        for (let r = 0; r < this.size; r++) {
-            for (let c = 0; c < this.size; c++) {
-                if (this.grid[r][c] === 0) return false;
-            }
-        }
-        
-        // 检查是否可以合并
-        for (let r = 0; r < this.size; r++) {
-            for (let c = 0; c < this.size; c++) {
-                const current = this.grid[r][c];
-                if (c < this.size - 1 && current === this.grid[r][c + 1]) return false;
-                if (r < this.size - 1 && current === this.grid[r + 1][c]) return false;
-            }
-        }
-        
-        return true;
-    }
 
     bindEvents() {
-        // 键盘事件
+        const keyMap = {
+            ArrowUp: 'up',
+            ArrowDown: 'down',
+            ArrowLeft: 'left',
+            ArrowRight: 'right',
+            w: 'up',
+            W: 'up',
+            s: 'down',
+            S: 'down',
+            a: 'left',
+            A: 'left',
+            d: 'right',
+            D: 'right'
+        };
+
         document.addEventListener('keydown', (e) => {
-            switch(e.key) {
-                case 'ArrowUp':
-                    e.preventDefault();
-                    this.slide('up');
-                    break;
-                case 'ArrowDown':
-                    e.preventDefault();
-                    this.slide('down');
-                    break;
-                case 'ArrowLeft':
-                    e.preventDefault();
-                    this.slide('left');
-                    break;
-                case 'ArrowRight':
-                    e.preventDefault();
-                    this.slide('right');
-                    break;
-            }
+            const direction = keyMap[e.key];
+            if (!direction) return;
+            e.preventDefault();
+            this.slide(direction);
         });
 
-        // 触摸事件
-        let startX, startY;
+        let startX;
+        let startY;
         const gameContainer = document.querySelector('.game-container');
-        
+
         gameContainer.addEventListener('touchstart', (e) => {
             startX = e.touches[0].clientX;
             startY = e.touches[0].clientY;
-        }, { passive: false });
+        }, { passive: true });
 
         gameContainer.addEventListener('touchmove', (e) => {
-            // Bug Fix: 阻止触摸移动时的页面滚动
             e.preventDefault();
         }, { passive: false });
 
         gameContainer.addEventListener('touchend', (e) => {
             e.preventDefault();
-            
-            // Bug Fix: 检查触摸起始位置是否已记录
-            if (startX === undefined || startY === undefined) {
-                return;
-            }
-            
+            if (startX === undefined || startY === undefined) return;
+
             const endX = e.changedTouches[0].clientX;
             const endY = e.changedTouches[0].clientY;
-            
             const diffX = endX - startX;
             const diffY = endY - startY;
-            
             const minSwipe = 50;
-            
+
             if (Math.abs(diffX) > Math.abs(diffY)) {
                 if (Math.abs(diffX) > minSwipe) {
-                    if (diffX > 0) {
-                        this.slide('right');
-                    } else {
-                        this.slide('left');
-                    }
+                    this.slide(diffX > 0 ? 'right' : 'left');
                 }
-            } else {
-                if (Math.abs(diffY) > minSwipe) {
-                    if (diffY > 0) {
-                        this.slide('down');
-                    } else {
-                        this.slide('up');
-                    }
-                }
+            } else if (Math.abs(diffY) > minSwipe) {
+                this.slide(diffY > 0 ? 'down' : 'up');
             }
-            
-            // Bug Fix: 重置触摸位置
+
             startX = undefined;
             startY = undefined;
         }, { passive: false });
 
-        // 按钮事件
-        document.getElementById('new-game').addEventListener('click', () => this.init());
-        document.getElementById('try-again').addEventListener('click', () => this.init());
+        this.newGameBtn.addEventListener('click', () => this.init());
+        this.tryAgainBtn.addEventListener('click', () => this.init());
+        this.keepGoingBtn.addEventListener('click', () => this.continuePlaying());
     }
 }
 
-// 启动游戏
-new Game2048();
+window.game = new Game2048();

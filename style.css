@@ -120,7 +120,6 @@ button:hover {
     justify-content: center;
     align-items: center;
     font-weight: bold;
-    animation: appear 0.2s ease;
     transition: transform 0.15s ease-in-out;
 }
 
@@ -188,6 +187,20 @@ button:hover {
     font-weight: bold;
     color: #776e65;
     margin-bottom: 20px;
+}
+
+.overlay-actions {
+    display: flex;
+    gap: 12px;
+}
+
+#keep-going {
+    background: #edc22e;
+    color: #776e65;
+}
+
+[hidden] {
+    display: none !important;
 }
 
 .instructions {
