@@ -6,7 +6,8 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "node tests/rules.test.js"
+    "test": "node tests/rules.test.js",
+    "test:browser": "node tests/browser-verify.js"
   },
   "devDependencies": {
     "vite": "^5.0.0"

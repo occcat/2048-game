@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>2048 browser harness</title>
+    <style>
+        iframe { width: 520px; height: 720px; border: 1px solid #ccc; }
+        pre { white-space: pre-wrap; font-family: monospace; }
+    </style>
+</head>
+<body>
+    <iframe id="game-frame" src="/"></iframe>
+    <pre id="results">running...</pre>
+    <script>
+        function sleep(ms) {
+            return new Promise(function (resolve) { setTimeout(resolve, ms); });
+        }
+
+        function assert(cond, message) {
+            if (!cond) throw new Error(message);
+        }
+
+        function readGrid(game) {
+            return game.grid.map(function (row) { return row.slice(); });
+        }
+
+        function countTiles(doc) {
+            return doc.querySelectorAll('.tile').length;
+        }
+
+        function tileAt(doc, r, c) {
+            const cell = doc.getElementById('cell-' + (r * 4 + c));
+            return cell ? cell.querySelector('.tile') : null;
+        }
+
+        async function run() {
+            const log = [];
+            const frame = document.getElementById('game-frame');
+            await new Promise(function (resolve) {
+                if (frame.contentDocument && frame.contentDocument.readyState === 'complete'
+                    && frame.contentWindow.game) {
+                    resolve();
+                    return;
+                }
+                frame.addEventListener('load', resolve, { once: true });
+            });
+            await sleep(50);
+
+            const win = frame.contentWindow;
+            const doc = frame.contentDocument;
+            const game = win.game;
+            const GameLogic = win.GameLogic;
+
+            assert(game, 'window.game 未挂载');
+            assert(GameLogic, 'GameLogic 未加载');
+            assert(doc.querySelectorAll('.cell').length === 16, '应有 16 个格子');
+            assert(countTiles(doc) === 2, '开局应有 2 个方块');
+            const startValues = Array.from(doc.querySelectorAll('.tile')).map(function (el) {
+                return Number(el.textContent);
+            });
+            startValues.forEach(function (value) {
+                assert(value === 2 || value === 4, '开局方块只能是 2 或 4，实际 ' + value);
+            });
+            assert(doc.getElementById('score').textContent === '0', '开局分数应为 0');
+            assert(!doc.getElementById('overlay').classList.contains('show'), '开局不应显示 overlay');
+            log.push('ok 开局棋盘、分数、overlay');
+
+            game.grid = [
+                [0, 2, 0, 2],
+                [0, 0, 0, 0],
+                [0, 0, 0, 0],
+                [0, 0, 0, 0]
+            ];
+            game.score = 0;
+            game.won = false;
+            game.keepPlaying = false;
+            game.over = false;
+            game.isProcessing = false;
+            game.newTiles = [];
+            game.mergedCells = [];
+            game.hideOverlay();
+            game.slide('left');
+            await sleep(20);
+            assert(game.grid[0][0] === 4, '左滑 [0,2,0,2] 应合并为 4');
+            assert(game.score === 4, '合并 2+2 分数应为 4，实际 ' + game.score);
+            const merged = tileAt(doc, 0, 0);
+            assert(merged && merged.classList.contains('merged'), '合并块应带 merged 类');
+            const news = doc.querySelectorAll('.tile.new');
+            assert(news.length === 1, '有效移动后应有且仅有一个新方块动画');
+            assert(countTiles(doc) === 2, '该局面合并后应是 1 个 4 + 1 个新块');
+            log.push('ok 左滑合并、计分、动画类');
+
+            const before = readGrid(game);
+            const scoreBefore = game.score;
+            const tilesBefore = countTiles(doc);
+            game.grid = [
+                [2, 4, 8, 16],
+                [0, 0, 0, 0],
+                [0, 0, 0, 0],
+                [0, 0, 0, 0]
+            ];
+            game.render();
+            game.isProcessing = false;
+            game.slide('left');
+            await sleep(20);
+            assert(JSON.stringify(game.grid) === JSON.stringify([
+                [2, 4, 8, 16],
+                [0, 0, 0, 0],
+                [0, 0, 0, 0],
+                [0, 0, 0, 0]
+            ]), '无效左移不应改变棋盘');
+            assert(game.score === scoreBefore, '无效移动不应加分');
+            assert(countTiles(doc) === 4, '无效移动不应生成新方块');
+            log.push('ok 无效移动不刷块、不加分');
+            void before;
+            void tilesBefore;
+
+            game.grid = [
+                [2, 2, 2, 0],
+                [2, 2, 2, 2],
+                [0, 0, 0, 0],
+                [0, 0, 0, 0]
+            ];
+            game.score = 0;
+            game.isProcessing = false;
+            game.slide('left');
+            await sleep(20);
+            assert(JSON.stringify(game.grid[0].slice(0, 2)) === JSON.stringify([4, 2]), '三枚相同左滑应为 [4,2]');
+            assert(JSON.stringify(game.grid[1].slice(0, 2)) === JSON.stringify([4, 4]), '四枚相同左滑应为 [4,4]');
+            assert(game.score === 4 + 8, '三枚+四枚合并分数应为 12');
+            log.push('ok 三枚/四枚官方合并');
+
+            game.grid = [
+                [0, 0, 2, 2],
+                [0, 0, 0, 0],
+                [0, 0, 0, 0],
+                [0, 0, 0, 0]
+            ];
+            game.score = 0;
+            game.isProcessing = false;
+            win.document.dispatchEvent(new KeyboardEvent('keydown', { key: 'd', bubbles: true }));
+            await sleep(20);
+            assert(game.grid[0][3] === 4, 'WASD 的 D 应为右移合并');
+            assert(game.score === 4, 'WASD 右移应计分');
+            log.push('ok WASD 移动');
+
+            game.grid = [
+                [1024, 1024, 0, 0],
+                [2, 4, 8, 16],
+                [32, 64, 128, 256],
+                [0, 0, 0, 0]
+            ];
+            game.score = 0;
+            game.won = false;
+            game.keepPlaying = false;
+            game.over = false;
+            game.isProcessing = false;
+            game.hideOverlay();
+            game.slide('left');
+            await sleep(400);
+            const overlay = doc.getElementById('overlay');
+            assert(overlay.classList.contains('show'), '合成 2048 后应显示胜利 overlay');
+            assert(doc.getElementById('message').textContent.indexOf('你赢了') !== -1, '胜利文案不正确');
+            assert(!doc.getElementById('keep-going').hidden, '胜利后应出现继续游戏');
+            assert(game.won === true, 'won 应为 true');
+            const gridAfterWin = JSON.stringify(game.grid);
+            game.isProcessing = false;
+            game.slide('right');
+            await sleep(20);
+            assert(JSON.stringify(game.grid) === gridAfterWin, '未点继续时不应接受移动');
+            log.push('ok 胜利 overlay 并锁定输入');
+
+            doc.getElementById('keep-going').click();
+            await sleep(20);
+            assert(!overlay.classList.contains('show'), '继续游戏应关闭 overlay');
+            assert(game.keepPlaying === true, 'keepPlaying 应为 true');
+            game.isProcessing = false;
+            const movable = GameLogic.slideGrid(game.grid, 'right').moved
+                || GameLogic.slideGrid(game.grid, 'left').moved
+                || GameLogic.slideGrid(game.grid, 'up').moved
+                || GameLogic.slideGrid(game.grid, 'down').moved;
+            if (movable && !game.over) {
+                const beforeContinue = JSON.stringify(game.grid);
+                ['right', 'left', 'up', 'down'].some(function (dir) {
+                    if (GameLogic.slideGrid(game.grid, dir).moved) {
+                        game.slide(dir);
+                        return true;
+                    }
+                    return false;
+                });
+                await sleep(20);
+                assert(JSON.stringify(game.grid) !== beforeContinue, '继续后应能再移动');
+            }
+            log.push('ok 继续游戏解锁输入');
+
+            game.grid = [
+                [2, 4, 8, 16],
+                [32, 64, 128, 256],
+                [512, 1024, 2, 4],
+                [8, 16, 32, 64]
+            ];
+            game.over = true;
+            game.won = false;
+            game.keepPlaying = false;
+            game.isProcessing = false;
+            game.showOverlay('游戏结束!', false);
+            const deadGrid = JSON.stringify(game.grid);
+            game.slide('up');
+            await sleep(20);
+            assert(JSON.stringify(game.grid) === deadGrid, '失败后不应再移动');
+            assert(doc.getElementById('keep-going').hidden, '失败不应显示继续游戏');
+            assert(overlay.classList.contains('show'), '失败 overlay 应保持');
+            log.push('ok 失败锁定且无继续按钮');
+
+            doc.getElementById('new-game').click();
+            await sleep(20);
+            assert(!overlay.classList.contains('show'), '新游戏应关闭 overlay');
+            assert(countTiles(doc) === 2, '新游戏应重新生成 2 个方块');
+            assert(doc.getElementById('score').textContent === '0', '新游戏分数应归零');
+            assert(game.won === false && game.over === false, '新游戏应重置胜负状态');
+            log.push('ok 新游戏重置');
+
+            const result = 'BROWSER_VERIFY_OK\n' + log.join('\n');
+            document.getElementById('results').textContent = result;
+            document.title = 'BROWSER_VERIFY_OK';
+            await fetch('/verify-result', { method: 'POST', body: result });
+        }
+
+        run().catch(function (err) {
+            const message = 'BROWSER_VERIFY_FAIL\n' + (err && err.stack ? err.stack : err);
+            document.getElementById('results').textContent = message;
+            document.title = 'BROWSER_VERIFY_FAIL';
+            fetch('/verify-result', { method: 'POST', body: message });
+        });
+    </script>
+</body>
+</html>

@@ -236,4 +236,4 @@ class Game2048 {
     }
 }
 
-new Game2048();
+window.game = new Game2048();
