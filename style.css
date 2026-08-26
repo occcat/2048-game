@@ -199,6 +199,10 @@ button:hover {
     color: #776e65;
 }
 
+[hidden] {
+    display: none !important;
+}
+
 .instructions {
     text-align: center;
     color: #776e65;

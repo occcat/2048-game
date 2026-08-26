@@ -8,6 +8,7 @@ class Game2048 {
         this.keepPlaying = false;
         this.over = false;
         this.isProcessing = false;
+        this.gameId = 0;
         this.newTiles = [];
         this.mergedCells = [];
 
@@ -48,6 +49,7 @@ class Game2048 {
         this.keepPlaying = false;
         this.over = false;
         this.isProcessing = false;
+        this.gameId += 1;
         this.newTiles = [];
         this.mergedCells = [];
 
@@ -159,7 +161,9 @@ class Game2048 {
             this.over = GameLogic.isGameOver(this.grid);
 
             if (justWon) {
+                const gameId = this.gameId;
                 setTimeout(() => {
+                    if (this.gameId !== gameId || !this.won || this.keepPlaying) return;
                     this.showOverlay('你赢了! 🎉', !this.over);
                 }, 300);
             } else if (this.over) {
