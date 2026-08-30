@@ -1,0 +1,14 @@
+{
+  "name": "2048 Game",
+  "install": "npm install",
+  "terminals": [
+    {
+      "name": "dev-server",
+      "command": "npm run dev -- --host 0.0.0.0 --port 5173",
+      "description": "Vite dev server for the 2048 game, reachable at http://localhost:5173"
+    }
+  ],
+  "ports": [
+    { "name": "vite", "port": 5173 }
+  ]
+}
